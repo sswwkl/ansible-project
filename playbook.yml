@@ -1,17 +1,45 @@
 ---
-- name: Configure Nginx Web Server
+- name: Configure custom Nginx site
   hosts: webservers
   become: true
-  tasks:
-    - name: Install Nginx
-      ansible.builtin.apt:
-        name: nginx
-        state: present
-        update_cache: true
-        cache_valid_time: 3600
 
-    - name: Ensure Nginx is running and enabled on boot
+  vars:
+    app_name: "mysite"
+    root_dir: "/var/www"
+    nginx_port: 8080
+
+  tasks:
+    - name: Ensure site root directory exists
+      ansible.builtin.file:
+        path: "{{ root_dir }}/{{ app_name }}"
+        state: directory
+        mode: '0755'
+
+    - name: Deploy HTML page
+      ansible.builtin.template:
+        src: templates/index.html.j2
+        dest: "{{ root_dir }}/{{ app_name }}/index.html"
+        mode: '0644'
+
+    - name: Deploy Nginx site config
+      ansible.builtin.template:
+        src: templates/site.conf.j2
+        dest: "/etc/nginx/sites-available/{{ app_name }}.conf"
+        mode: '0644'
+
+    - name: Enable site (symlink)
+      ansible.builtin.file:
+        src: "/etc/nginx/sites-available/{{ app_name }}.conf"
+        dest: "/etc/nginx/sites-enabled/{{ app_name }}.conf"
+        state: link
+
+    - name: Disable default Nginx site (if exists)
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+
+    - name: Reload Nginx
       ansible.builtin.service:
         name: nginx
-        state: started
-        enabled: true
+        state: reloaded
+      changed_when: true
